@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YT Local Downloader</title>
+  <meta name="description" content="Localhost YouTube video and MP3 audio downloader powered by Flask, yt-dlp, and FFmpeg." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <main class="container">
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+        </div>
+        <div>
+          <h1>YT Local Downloader</h1>
+          <p class="subtitle">Localhost-only video &amp; MP3 utility powered by <code>yt-dlp</code> &amp; <code>FFmpeg</code></p>
+        </div>
+      </div>
+
+      <div class="env-badges" id="envBadges" aria-label="Environment status">
+        <span class="badge badge-muted" id="badgeFfmpeg">FFmpeg</span>
+        <span class="badge badge-muted" id="badgeJs">JS Runtime</span>
+        <span class="badge badge-muted" id="badgeLocal" title="Bound strictly to 127.0.0.1">Localhost</span>
+      </div>
+    </header>
+
+    <div class="system-warning hidden" id="systemWarning" role="alert"></div>
+
+    <section class="card url-card" aria-label="YouTube URL input">
+      <form id="fetchForm" novalidate>
+        <label for="urlInput" class="field-label">YouTube URL</label>
+        <div class="input-row">
+          <div class="input-wrap">
+            <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+            </svg>
+            <input
+              type="url"
+              id="urlInput"
+              name="url"
+              placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/..."
+              autocomplete="off"
+              spellcheck="false"
+              required
+            />
+            <button type="button" id="clearUrlBtn" class="icon-btn hidden" aria-label="Clear URL" title="Clear">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+          <button type="submit" id="fetchBtn" class="btn btn-primary">
+            <span class="btn-label">Fetch</span>
+            <span class="spinner hidden" aria-hidden="true"></span>
+          </button>
+        </div>
+        <p class="hint">Paste a single video link (<code>watch</code>, <code>youtu.be</code>, or <code>shorts</code>). Playlists are downloaded as the single video only.</p>
+      </form>
+
+      <div class="alert alert-error hidden" id="fetchError" role="alert">
+        <svg class="alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
+        </svg>
+        <div id="fetchErrorText"></div>
+      </div>
+    </section>
+
+    <section class="card result-card hidden" id="resultCard" aria-live="polite">
+      <div class="video-overview">
+        <div class="thumb-wrap">
+          <img id="videoThumb" src="" alt="Video thumbnail" />
+          <span class="duration-pill" id="videoDuration">--:--</span>
+        </div>
+        <div class="video-meta">
+          <h2 id="videoTitle">Video title</h2>
+          <div class="meta-row">
+            <span id="videoChannel" class="meta-item">Channel</span>
+            <span class="meta-dot" aria-hidden="true">•</span>
+            <span id="videoViews" class="meta-item"></span>
+          </div>
+          <p class="video-id">Video ID: <code id="videoId"></code></p>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="download-controls">
+        <div class="mode-toggle" role="tablist" aria-label="Download mode">
+          <button type="button" class="mode-btn active" id="modeVideoBtn" role="tab" aria-selected="true" data-mode="video">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="4" width="20" height="16" rx="2" />
+              <polygon points="10 9 15 12 10 15 10 9" />
+            </svg>
+            Video (MP4)
+          </button>
+          <button type="button" class="mode-btn" id="modeAudioBtn" role="tab" aria-selected="false" data-mode="audio">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 18V5l12-2v13" />
+              <circle cx="6" cy="18" r="3" />
+              <circle cx="18" cy="16" r="3" />
+            </svg>
+            Audio only (MP3)
+          </button>
+        </div>
+
+        <div id="videoOptionsPanel" class="options-panel">
+          <span class="field-label" id="resolutionLabel">Resolution</span>
+          <div class="resolution-grid" id="resolutionGrid" role="radiogroup" aria-labelledby="resolutionLabel"></div>
+          <p class="option-note">Merges best video + best audio with FFmpeg into an MP4 container where possible.</p>
+        </div>
+
+        <div id="audioOptionsPanel" class="options-panel hidden">
+          <label class="field-label">Audio Format</label>
+          <div class="audio-info-box">
+            <div>
+              <strong>MP3 (192 kbps)</strong>
+              <p class="option-note">Extracts best available audio stream and converts to MP3 using FFmpeg.</p>
+            </div>
+            <span class="size-tag" id="audioEstSize">Size varies</span>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button type="button" id="downloadBtn" class="btn btn-primary btn-lg">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span id="downloadBtnLabel">Download MP4</span>
+          </button>
+          <button type="button" id="cancelBtn" class="btn btn-secondary btn-lg hidden">Cancel</button>
+        </div>
+      </div>
+
+      <div class="progress-panel hidden" id="progressPanel" aria-live="polite">
+        <div class="progress-header">
+          <span class="progress-stage" id="progressStage">Preparing download…</span>
+          <span class="progress-percent" id="progressPercent">0%</span>
+        </div>
+        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressBar">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div class="progress-stats">
+          <span id="progressSpeed">Speed: —</span>
+          <span id="progressSize">—</span>
+          <span id="progressEta">ETA: —</span>
+        </div>
+
+        <div class="alert alert-error hidden" id="downloadError" role="alert">
+          <svg class="alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="8" x2="12" y2="12" />
+            <line x1="12" y1="16" x2="12.01" y2="16" />
+          </svg>
+          <div id="downloadErrorText"></div>
+        </div>
+
+        <div class="alert alert-success hidden" id="downloadSuccess">
+          <svg class="alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+            <polyline points="22 4 12 14.01 9 11.01" />
+          </svg>
+          <div class="success-content">
+            <div>
+              <strong>Download complete</strong>
+              <p class="success-filename" id="completedFilename"></p>
+            </div>
+            <a id="saveFileLink" class="btn btn-success" href="#" download>Save File</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="app-footer">
+      <p class="legal-note">
+        <strong>Notice:</strong> This tool runs strictly on <code>localhost</code> and is intended <strong>only for videos you own or have explicit permission to download</strong>. Respect YouTube's Terms of Service and applicable copyright laws.
+      </p>
+    </footer>
+  </main>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</body>
+</html>
